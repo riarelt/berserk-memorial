@@ -45,6 +45,10 @@ const neutralizesAtRecruitment = {
 }
 const isCreature = card => card.type >= 0 && card.type <= 3
 
+export function canBeMemorialLeader(card) {
+  return Boolean(card && isCreature(card) && (hasClass(card, 'Герой-маг') || hasClass(card, 'Герой-воин')))
+}
+
 // Keep old saved deals usable. Only slots without a matching journal entry
 // fall back to their current field order.
 export function squadEntries(field, saved = []) {
@@ -181,8 +185,10 @@ function applyRecruitmentRefunds(source, purchases, warnings) {
 }
 
 // Entries are replayed in order for each of the two starting budgets.
-export function evaluateMemorialSquad(entries, getCard, getSurcharge, first, mulligans = 0) {
-  let gold = (first ? 24 : 25) - mulligans
+export function evaluateMemorialSquad(entries, getCard, getSurcharge, first, mulligans = 0, {
+  mulliganMode = 'gold', leaderSlot = null
+} = {}) {
+  let gold = (first ? 24 : 25) - (mulliganMode === 'cards' ? 0 : mulligans)
   let silver = first ? 22 : 23
   let surcharge = 0
   let ignoreSurcharge = false
@@ -204,7 +210,10 @@ export function evaluateMemorialSquad(entries, getCard, getSurcharge, first, mul
     const id = cardId(card)
     if (manualEffects.has(id)) warnings.add(`${card.name}: дополнительная особенность требует ручного расчёта.`)
 
-    const calc = priceFor(card, entry.zone, purchases, first, mulligans, warnings)
+    const isLeader = entry.slot === leaderSlot && canBeMemorialLeader(card)
+    const calc = isLeader
+      ? { price: 0, discounts: [], priceLocked: true }
+      : priceFor(card, entry.zone, purchases, first, mulligans, warnings)
     ignoreSurcharge ||= cancelsElementSurcharge.has(id)
     surchargeForDarkOnly ||= id === '3097'
     const neutralizes = neutralizesAtRecruitment[id]
@@ -247,7 +256,7 @@ export function evaluateMemorialSquad(entries, getCard, getSurcharge, first, mul
     const gainedGold = (guardDragons?.length ?? 0) + guardRecruitmentGold + (marauder.has(id) ? 1 : 0)
     const gainedSilver = lagomorph.has(id) && !first ? 3 : 0
     const purchase = {
-      card, price: calc.price, discounts: calc.discounts, paidGold, paidSilver,
+      card, price: calc.price, discounts: calc.discounts, paidGold, paidSilver, isLeader,
       priceLocked: calc.priceLocked, refundedGold: 0, refundedSilver: 0, refunds,
       gainedGold, gainedSilver, elementSurcharge, guardDragons, guardRecruitmentGold,
       overBudget: gold < 0, overFlight: card.type === 1 && flyingCost > flyingLimit,
