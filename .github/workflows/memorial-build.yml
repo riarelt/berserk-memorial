@@ -3,7 +3,7 @@ name: Build Memorial installers
 on:
   push:
     branches:
-      - release/7.1.6
+      - release/7.1.7
   workflow_dispatch:
 
 permissions:
@@ -39,6 +39,16 @@ jobs:
         with:
           node-version: '22'
           cache: npm
+      - name: Check release version
+        id: release
+        shell: bash
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if [[ "$GITHUB_REF_NAME" != "release/$version" ]]; then
+            echo "Expected release/$version, got $GITHUB_REF_NAME" >&2
+            exit 1
+          fi
+          printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
       - run: npm ci
       - run: npm run build
       - run: npx --no-install electron-builder ${{ matrix.flags }} --publish never
@@ -53,7 +63,7 @@ jobs:
           fi
       - uses: actions/upload-artifact@v4
         with:
-          name: Berserk-Memorial-${{ matrix.platform }}
+          name: berserk-nxt-memorial-${{ steps.release.outputs.version }}-${{ matrix.platform }}
           path: |
             dist/*.${{ matrix.type }}
             dist/SHA256SUMS.txt
