@@ -10,7 +10,7 @@
   import { shortcuts } from '../utils/shortcuts.js';
   import { get_karapet_score } from '../utils/draft.js';
   import { takeScreenshot } from '../utils/ux.js';
-  import { evaluateMemorialSquad, squadEntries } from '../utils/memorial-squad.mjs';
+  import { canBeMemorialLeader, evaluateMemorialSquad, squadEntries } from '../utils/memorial-squad.mjs';
 
   import { option_set, user_decks, settings, settings_loaded } from '../stores/user_data.js';
   import { deal_driver } from '../stores/help.js';
@@ -37,6 +37,11 @@
   const orderNames = {'asis': 'по порядку', 'cost': 'по стоимости', 'color': 'по стихии', 'rarity': 'по редкости', 'number': 'по номеру'};
   let order
   $: order = orders[$options.order || 0]
+
+  $: mulliganMode = isMemorial && $options.mulliganMode === 'cards' ? 'cards' : 'gold'
+  $: initialHandSize = Math.min(15, validDeckCards($user_decks['decks'][deck_id]).length)
+  $: canMulligan = initialHandSize > 0 &&
+    (mulliganMode === 'cards' ? $options.mulligan < initialHandSize : $options.mulligan < 24)
 
   let field_meta = Array.from({ length: 15 }, () => ({}))
 
@@ -75,26 +80,30 @@
     return array;
   }
 
+  function validDeckCards(deck) {
+    return (deck?.cards ?? []).filter(cardId => byId(cardId))
+  }
+
+  function drawHand(index, mulligans, mode) {
+    const deck = shuffleArray(validDeckCards($user_decks['decks'][index]))
+    const handSize = Math.min(15, deck.length)
+    const deal = deck.splice(0, mode === 'cards' ? Math.max(0, handSize - mulligans) : handSize)
+    field_meta = Array.from({ length: 15 }, () => ({}))
+    options.update(state => ({
+      ...state, deck_id: index, deal, deck, mulligan: mulligans,
+      field: new Array(15).fill(null), squadOrder: [], leaderSlot: null
+    }))
+  }
+
   function startDeal(index) {
     console.profile()
     setDeckId(index)
-    field_meta = Array.from({ length: 15 }, () => ({}))
-    options.update(($options) => {
-      const deck = shuffleArray([...$user_decks['decks'][index].cards.filter((card_id) => byId(card_id) )])
-      const deal = deck.splice(0, 15)
-      return {...$options, deck_id: deck_id, deal: deal, deck: deck, mulligan: 0, field: new Array(15).fill(null), squadOrder: []}
-    })
+    drawHand(index, 0, mulliganMode)
     console.profileEnd()
   }
 
   function mulligan() {
-    if($options.mulligan > 23) return;
-    field_meta = Array.from({ length: 15 }, () => ({}))
-    options.update(($options) => {
-      const deck = shuffleArray([...$user_decks['decks'][deck_id].cards])
-      const deal = deck.splice(0, 15)
-      return {...$options, deal: deal, deck: deck, mulligan: $options.mulligan + 1, field: new Array(15).fill(null), squadOrder: []}
-    })
+    if (canMulligan) drawHand(deck_id, $options.mulligan + 1, mulliganMode)
   }
 
   function nextOrder() {
@@ -134,7 +143,11 @@
       const field = [...state.field]
       field[index] = null
       field_meta[index] = {}
-      return { ...state, [zone]: [...state[zone], cardId], field, squadOrder: order.filter(entry => entry.slot !== index) }
+      return {
+        ...state, [zone]: [...state[zone], cardId], field,
+        squadOrder: order.filter(entry => entry.slot !== index),
+        leaderSlot: state.leaderSlot === index ? null : state.leaderSlot
+      }
     })
   }
 
@@ -222,7 +235,10 @@
       const dmeta = field_meta[drag_index]
       field_meta[drag_index] = field_meta[index]
       field_meta[index] = dmeta
-      return { ...state, field, squadOrder }
+      let leaderSlot = state.leaderSlot
+      if (leaderSlot === drag_index) leaderSlot = index
+      else if (leaderSlot === index) leaderSlot = drag_index
+      return { ...state, field, squadOrder, leaderSlot }
     })
   }
 </script>
@@ -233,8 +249,10 @@
   {@const grouppedDeck = groupCards($options.deck, order)}
   {@const on_field_cards = $options.field.filter((x) => x)}
   {@const entries = squadEntries($options.field, $options.squadOrder)}
-  {@const firstSquad = isMemorial ? evaluateMemorialSquad(entries, byId, squadColorSurcharge, true, $options.mulligan) : null}
-  {@const secondSquad = isMemorial ? evaluateMemorialSquad(entries, byId, squadColorSurcharge, false, $options.mulligan) : null}
+  {@const recruitment = { mulliganMode, leaderSlot: $options.leaderBonus ? $options.leaderSlot : null }}
+  {@const leaderCandidates = isMemorial && $options.leaderBonus ? entries.filter(entry => canBeMemorialLeader(byId(entry.id))) : []}
+  {@const firstSquad = isMemorial ? evaluateMemorialSquad(entries, byId, squadColorSurcharge, true, $options.mulligan, recruitment) : null}
+  {@const secondSquad = isMemorial ? evaluateMemorialSquad(entries, byId, squadColorSurcharge, false, $options.mulligan, recruitment) : null}
   {@const [gold1, silver1] = firstSquad ? [firstSquad.gold, firstSquad.silver] : crystals(on_field_cards, true)}
   {@const [gold2, silver2] = secondSquad ? [secondSquad.gold, secondSquad.silver] : crystals(on_field_cards, false)}
 
@@ -296,11 +314,43 @@
     <section>
       <h6 style="margin-bottom: .5em; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;" class="low-profile-hidden">{deckName}</h6>
       <div style="display: flex; justify-content: space-between;">
-        <button class="outline" style="width: 100%; margin-bottom: 1em;" use:shortcuts on:action:primary={() => { mulligan(); }}>Муллиган</button>
+         <button class="outline" style="width: 100%; margin-bottom: 1em;" disabled={!canMulligan} use:shortcuts on:action:primary={() => { mulligan(); }}>Муллиган</button>
         <button class="a" use:shortcuts on:action:primary={nextOrder} style="margin: 7px 2px 20px 7px;" data-tooltip="{orderNames[order]}" data-placement="left">
          <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" style="fill: #e8dff2;"><path d="M6.227 11h11.547c.862 0 1.32-1.02.747-1.665L12.748 2.84a.998.998 0 0 0-1.494 0L5.479 9.335C4.906 9.98 5.364 11 6.227 11zm5.026 10.159a.998.998 0 0 0 1.494 0l5.773-6.495c.574-.644.116-1.664-.747-1.664H6.227c-.862 0-1.32 1.02-.747 1.665l5.773 6.494z"></path></svg>
         </button>
       </div>
+
+      {#if isMemorial}
+        <label>
+          Пересдача
+          <select value={mulliganMode} disabled={$options.mulligan > 0}
+            title={$options.mulligan > 0 ? 'Режим можно изменить после новой раздачи' : undefined}
+            on:change={event => options.update(state => ({ ...state, mulliganMode: event.currentTarget.value }))}>
+            <option value="gold">За золотой кристалл</option>
+            <option value="cards">За карту</option>
+          </select>
+        </label>
+        <label>
+          <input type="checkbox" checked={$options.leaderBonus ?? false}
+            on:change={event => options.update(state => ({ ...state, leaderBonus: event.currentTarget.checked, leaderSlot: null }))} />
+          Бонус лидера
+        </label>
+        {#if $options.leaderBonus}
+          <label>
+            Лидер отряда
+            <select value={$options.leaderSlot == null ? '' : String($options.leaderSlot)}
+              disabled={!leaderCandidates.length}
+              on:change={event => options.update(state => ({
+                ...state, leaderSlot: event.currentTarget.value === '' ? null : Number(event.currentTarget.value)
+              }))}>
+              <option value="">{leaderCandidates.length ? 'Выберите героя' : 'Добавьте героя в отряд'}</option>
+              {#each leaderCandidates as entry (entry.slot)}
+                <option value={String(entry.slot)}>{byId(entry.id).name} (клетка {entry.slot + 1})</option>
+              {/each}
+            </select>
+          </label>
+        {/if}
+      {/if}
 
       <div class="decklist" class:tighter={grouppedCards.length > 21} class:tightest={grouppedCards.length > 25} use:shortcuts={{keyboard: true}} on:action:close={() => { if(!$popupStore.isOpen) { navigate('/app/decks') } } }>
          {#each grouppedCards as [card, count]}
@@ -432,6 +482,7 @@
                 {@const alreadyShownGold = (purchase.guardDragons?.length ?? 0) + purchase.guardRecruitmentGold}
                 <li>
                   {purchase.card.name} — {purchase.paidGold} зол., {purchase.paidSilver} сер.
+                  {#if purchase.isLeader} · лидер{/if}
                   {#if purchase.discounts.length}
                     ({purchase.discounts.map(discount => discount.source + ' −' + discount.amount).join(', ')})
                   {/if}
