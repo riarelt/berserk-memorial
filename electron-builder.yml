@@ -27,13 +27,13 @@ extraResources:
 win:
   executableName: berserk-memorial
   icon: ./build/icon.ico
-  artifactName: berserk-nxt-win-${version}-${arch}.${ext}
+  artifactName: berserk-nxt-memorial-windows-${version}-${arch}.${ext}
   target: ['nsis']
   # signtoolOptions:
   #   publisherName: ["Igor Potapov"]
   #   sign: "./certs/sign-win.js"
 nsis:
-  artifactName: berserk-nxt-win-${version}-${arch}.${ext}
+  artifactName: berserk-nxt-memorial-windows-${version}-${arch}.${ext}
   shortcutName: ${productName}
   uninstallDisplayName: ${productName}
   oneClick: false
@@ -52,10 +52,10 @@ mac:
     - NSDownloadsFolderUsageDescription: Application requests access to the user's Downloads folder.
   identity: null #"Igor Potapov (2AC4L7R5YG)"
   notarize: false #true
-  artifactName: berserk-nxt-mac-${version}-${arch}.${ext}
+  artifactName: berserk-nxt-memorial-macos-${version}-${arch}.${ext}
   target: ['dmg'] #, 'zip']
 dmg:
-  artifactName: berserk-nxt-mac-${version}-${arch}.${ext}
+  artifactName: berserk-nxt-memorial-macos-${version}-${arch}.${ext}
   sign: false
 linux:
   target: ['AppImage']
@@ -69,11 +69,11 @@ protocols:
   schemes:
     - berserkmemorial
 appImage:
-  artifactName: berserk-nxt-lin-${version}-${arch}.${ext}
+  artifactName: berserk-nxt-memorial-linux-${version}-${arch}.${ext}
 snap:
-  artifactName: berserk-nxt-lin-${version}-${arch}.${ext}
+  artifactName: berserk-nxt-memorial-linux-${version}-${arch}.${ext}
 deb:
-  artifactName: berserk-nxt-lin-${version}-${arch}.${ext}
+  artifactName: berserk-nxt-memorial-linux-${version}-${arch}.${ext}
 npmRebuild: false
 publish:
   provider: generic

@@ -1,6 +1,6 @@
 {
   "name": "bersency-memorial",
-  "version": "7.1.6",
+  "version": "7.1.7",
   "description": "ККИ Берсерк Memorial",
   "main": "./out/main/index.js",
   "author": "Игорь «SkAZi» Потапов",
